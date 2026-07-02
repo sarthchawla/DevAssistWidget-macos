@@ -49,6 +49,7 @@ public actor MonitorEngine {
     @discardableResult
     public func refresh(_ spec: MonitorSpec, notify: Bool = true) async -> MonitorRefreshResult {
         var events: [WorkEvent] = []
+        var fetchedEvents: [WorkEvent] = []
         var validations: [ProviderValidation] = []
         var errors: [MonitorError] = []
 
@@ -97,6 +98,7 @@ public actor MonitorEngine {
                     secrets: secrets,
                     http: http
                 )
+                fetchedEvents.append(contentsOf: fetched)
                 let fresh = fetched
                     .filter { !checkpoint.contains($0.id) }
                     .sorted { $0.occurredAt > $1.occurredAt }
@@ -115,10 +117,24 @@ public actor MonitorEngine {
         }
 
         return MonitorRefreshResult(
+            items: currentItems(from: fetchedEvents),
             events: events.sorted { $0.occurredAt > $1.occurredAt },
             validations: validations,
             errors: errors
         )
+    }
+
+    private func currentItems(from events: [WorkEvent]) -> [WorkItem] {
+        var byID: [String: WorkItem] = [:]
+        for event in events {
+            var item = event.item
+            item.unreadCount = 0
+            if let existing = byID[item.id], existing.updatedAt >= item.updatedAt {
+                continue
+            }
+            byID[item.id] = item
+        }
+        return byID.values.sorted { $0.updatedAt > $1.updatedAt }
     }
 
     private func deliver(_ events: [WorkEvent], for watch: WatchRule, spec: MonitorSpec) async {

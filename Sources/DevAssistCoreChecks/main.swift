@@ -9,6 +9,7 @@ struct DevAssistCoreChecks {
         try await checkCoalescedRoutesLimitNotifications()
         try await checkGitLabValidationReadsCurrentUser()
         try await checkJiraValidationSupportsEmailTokenAuth()
+        try await checkJiraEventsUseSearchJQLEndpoint()
         print("DevAssistCoreChecks passed")
     }
 
@@ -45,6 +46,7 @@ struct DevAssistCoreChecks {
 
         try expect(first.events.map(\.id) == ["event-1"], "expected first refresh to return event")
         try expect(second.events.isEmpty, "expected checkpoint to dedupe second refresh")
+        try expect(second.items.map(\.id) == ["item-event-1"], "expected current item to remain visible after dedupe")
         let delivered = await sink.deliveredIDs()
         try expect(delivered == ["event-1"], "expected one notification delivery")
     }
@@ -109,6 +111,53 @@ struct DevAssistCoreChecks {
         try expect(validation.state == .connected, "expected Jira validation connected")
         let usedBasicAuth = await http.lastAuthorizationHasBasicPrefix()
         try expect(usedBasicAuth, "expected Jira Basic auth")
+    }
+
+    static func checkJiraEventsUseSearchJQLEndpoint() async throws {
+        let longTitle = "PTATPA issue title that should stay complete for the row layout instead of being shortened in the data model"
+        let http = RoutingHTTPClient(routes: [
+            "/rest/api/3/search/jql": """
+            {
+              "isLast": true,
+              "issues": [
+                {
+                  "id": "10001",
+                  "key": "PTATPA-1",
+                  "self": "https://jira.example.com/rest/api/3/issue/10001",
+                  "fields": {
+                    "summary": "\(longTitle)",
+                    "status": { "name": "In Progress" },
+                    "updated": "2026-07-02T17:51:14.550+0700",
+                    "comment": { "comments": [] },
+                    "assignee": { "displayName": "Me User", "emailAddress": "me@example.com" },
+                    "reporter": { "displayName": "Reporter", "emailAddress": "reporter@example.com" }
+                  }
+                }
+              ]
+            }
+            """
+        ])
+        let provider = JiraProvider()
+        let events = try await provider.events(
+            for: .jiraWatch(),
+            connection: ProviderConnection(
+                id: "jira",
+                kind: .jira,
+                baseURL: URL(string: "https://jira.example.com")!,
+                credential: .apiToken("token"),
+                jiraAuthMode: .emailToken
+            ),
+            principal: Principal(email: "me@example.com"),
+            checkpoint: Checkpoint(),
+            secrets: InMemorySecretStore(),
+            http: http
+        )
+
+        try expect(events.count == 1, "expected one Jira event")
+        let lastPath = await http.lastPath()
+        try expect(lastPath == "/rest/api/3/search/jql", "expected Jira enhanced search endpoint")
+        try expect(events[0].item.title == longTitle, "expected full Jira title in data model")
+        try expect(events[0].item.url.absoluteString == "https://jira.example.com/browse/PTATPA-1", "expected Jira browse URL")
     }
 
     static func expect(_ condition: @autoclosure () -> Bool, _ message: String) throws {
@@ -180,6 +229,7 @@ private struct StubHTTPClient: HTTPClient {
 private actor RoutingHTTPClient: HTTPClient {
     private let routes: [String: String]
     private var lastAuthorization: String?
+    private var lastRequestPath: String?
 
     init(routes: [String: String]) {
         self.routes = routes
@@ -188,6 +238,7 @@ private actor RoutingHTTPClient: HTTPClient {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         lastAuthorization = request.value(forHTTPHeaderField: "Authorization")
         let path = request.url?.path ?? ""
+        lastRequestPath = path
         let body = routes[path] ?? "{}"
         let response = HTTPURLResponse(
             url: request.url!,
@@ -200,6 +251,10 @@ private actor RoutingHTTPClient: HTTPClient {
 
     func lastAuthorizationHasBasicPrefix() -> Bool {
         lastAuthorization?.hasPrefix("Basic ") == true
+    }
+
+    func lastPath() -> String? {
+        lastRequestPath
     }
 }
 
@@ -232,6 +287,18 @@ private extension MonitorSpec {
                     template: .privateSummary
                 )
             ]
+        )
+    }
+}
+
+private extension WatchRule {
+    static func jiraWatch() -> WatchRule {
+        WatchRule(
+            id: "jira-watch",
+            source: ResourceSelector(connectionID: "jira", resourceKinds: [.jiraIssue]),
+            focus: FocusPolicy(relations: [.assignee, .reporter, .watcher]),
+            events: EventMatcher(patterns: ["jira.issue.*"]),
+            routeTo: ["desktop"]
         )
     }
 }

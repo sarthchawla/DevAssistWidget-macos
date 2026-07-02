@@ -303,11 +303,18 @@ public struct MonitorSession: Identifiable, Sendable {
 }
 
 public struct MonitorRefreshResult: Sendable {
+    public var items: [WorkItem]
     public var events: [WorkEvent]
     public var validations: [ProviderValidation]
     public var errors: [MonitorError]
 
-    public init(events: [WorkEvent], validations: [ProviderValidation], errors: [MonitorError]) {
+    public init(
+        items: [WorkItem] = [],
+        events: [WorkEvent],
+        validations: [ProviderValidation],
+        errors: [MonitorError]
+    ) {
+        self.items = items
         self.events = events
         self.validations = validations
         self.errors = errors

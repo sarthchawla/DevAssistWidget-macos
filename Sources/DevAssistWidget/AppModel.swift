@@ -14,6 +14,19 @@ final class AppModel {
         case snoozed = "Snoozed"
 
         var id: String { rawValue }
+
+        var menuTitle: String {
+            switch self {
+            case .needsAttention:
+                return "Attention"
+            case .mergeRequests:
+                return "MRs"
+            case .jira:
+                return "Jira"
+            case .snoozed:
+                return "Snoozed"
+            }
+        }
     }
 
     var settings: AppSettingsStore
@@ -159,9 +172,17 @@ final class AppModel {
             validations[validation.providerID] = validation
         }
 
-        if !result.events.isEmpty {
-            merge(events: result.events)
+        if !result.items.isEmpty || !result.events.isEmpty {
+            sync(items: result.items, freshEvents: result.events)
+        }
+
+        if !result.errors.isEmpty && (!result.items.isEmpty || !result.events.isEmpty) {
+            let syncedCount = result.items.count
+            statusMessage = "Synced \(syncedCount) items, with errors"
+        } else if !result.events.isEmpty {
             statusMessage = "\(result.events.count) new updates"
+        } else if !result.items.isEmpty {
+            statusMessage = "Synced \(result.items.count) items"
         } else if let firstError = result.errors.first {
             statusMessage = firstError.displayMessage
         } else {
@@ -236,17 +257,42 @@ final class AppModel {
         mutation(&items[index])
     }
 
-    private func merge(events: [WorkEvent]) {
-        for event in events {
-            if let index = items.firstIndex(where: { $0.id == event.item.id }) {
-                var next = event.item
-                next.unreadCount += items[index].unreadCount
-                next.isSnoozed = items[index].isSnoozed
-                items[index] = next
-            } else {
-                items.append(event.item)
-            }
+    private func sync(items currentItems: [WorkItem], freshEvents: [WorkEvent]) {
+        var existingByID: [String: WorkItem] = [:]
+        for item in items {
+            existingByID[item.id] = item
         }
+        let freshCounts = Dictionary(grouping: freshEvents, by: { $0.item.id }).mapValues(\.count)
+        let liveItems = currentItems.isEmpty ? freshEvents.map(\.item) : currentItems
+
+        var nextItems: [WorkItem] = []
+        var seenLiveIDs = Set<String>()
+
+        for item in liveItems {
+            var next = item
+            let existing = existingByID[item.id]
+            next.unreadCount = (existing?.unreadCount ?? 0) + (freshCounts[item.id] ?? 0)
+            next.isSnoozed = existing?.isSnoozed ?? item.isSnoozed
+            nextItems.append(next)
+            seenLiveIDs.insert(item.id)
+        }
+
+        for existing in items where !existing.id.hasPrefix("sample-") && !seenLiveIDs.contains(existing.id) {
+            nextItems.append(existing)
+        }
+
+        self.items = latestItems(nextItems)
+    }
+
+    private func latestItems(_ items: [WorkItem]) -> [WorkItem] {
+        var byID: [String: WorkItem] = [:]
+        for item in items {
+            if let existing = byID[item.id], existing.updatedAt >= item.updatedAt {
+                continue
+            }
+            byID[item.id] = item
+        }
+        return byID.values.sorted { $0.updatedAt > $1.updatedAt }
     }
 
     private func monitorSpec() -> MonitorSpec? {

@@ -18,7 +18,7 @@ struct SettingsView: View {
             privacyTab
                 .tabItem { Label("Privacy", systemImage: "lock.shield") }
         }
-        .frame(width: 560, height: 430)
+        .frame(width: 640, height: 500)
         .scenePadding()
     }
 
@@ -140,7 +140,9 @@ struct SettingsView: View {
                 .frame(width: 8, height: 8)
             Text(validation.message)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .layoutPriority(1)
+                .help(validation.message)
         }
     }
 

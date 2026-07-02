@@ -10,6 +10,7 @@ let package = Package(
     products: [
         .executable(name: "DevAssistWidget", targets: ["DevAssistWidget"]),
         .executable(name: "DevAssistCoreChecks", targets: ["DevAssistCoreChecks"]),
+        .executable(name: "DevAssistLiveProbe", targets: ["DevAssistLiveProbe"]),
         .library(name: "DevAssistCore", targets: ["DevAssistCore"])
     ],
     targets: [
@@ -29,6 +30,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "DevAssistCoreChecks",
+            dependencies: ["DevAssistCore"]
+        ),
+        .executableTarget(
+            name: "DevAssistLiveProbe",
             dependencies: ["DevAssistCore"]
         )
     ]

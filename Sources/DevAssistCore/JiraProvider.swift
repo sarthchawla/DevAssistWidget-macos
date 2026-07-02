@@ -47,9 +47,9 @@ public struct JiraProvider: WorkSignalProvider {
         )
 
         return issues.flatMap { issue -> [WorkEvent] in
-            var events = [activityEvent(for: issue, providerID: connection.id)]
+            var events = [activityEvent(for: issue, providerID: connection.id, baseURL: connection.baseURL)]
             events += issue.fields.comment?.comments.suffix(3).map { comment in
-                commentEvent(for: issue, comment: comment, providerID: connection.id)
+                commentEvent(for: issue, comment: comment, providerID: connection.id, baseURL: connection.baseURL)
             } ?? []
             return events
         }
@@ -65,7 +65,7 @@ public struct JiraProvider: WorkSignalProvider {
         var request = URLRequest(
             url: try ProviderRequestBuilder.url(
                 baseURL: connection.baseURL,
-                path: "rest/api/3/search",
+                path: "rest/api/3/search/jql",
                 queryItems: [
                     URLQueryItem(name: "jql", value: jql),
                     URLQueryItem(name: "maxResults", value: "30"),
@@ -82,21 +82,19 @@ public struct JiraProvider: WorkSignalProvider {
         return result.issues
     }
 
-    private func activityEvent(for issue: JiraIssue, providerID: ProviderID) -> WorkEvent {
+    private func activityEvent(for issue: JiraIssue, providerID: ProviderID, baseURL: URL) -> WorkEvent {
         let updated = ProviderDateParser.parse(issue.fields.updated)
         let item = WorkItem(
             id: "jira-\(issue.id)",
             source: .jiraIssue,
             key: issue.key,
-            title: issue.fields.summary.shortenedForMenu(),
+            title: issue.fields.summary,
             status: issue.fields.status.name,
             activityKind: .jiraStatusChanged,
             activitySummary: "Status changed or issue updated",
             actor: issue.fields.assignee?.displayName ?? issue.fields.reporter?.displayName,
             updatedAt: updated,
-            url: issue.selfURL?.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("browse")
-                .appendingPathComponent(issue.key) ?? URL(string: "https://atlassian.com")!,
+            url: issue.webURL(baseURL: baseURL) ?? URL(string: "https://atlassian.com")!,
             unreadCount: 1,
             urgency: issue.fields.status.name.localizedCaseInsensitiveContains("blocked") ? .high : .normal
         )
@@ -109,21 +107,19 @@ public struct JiraProvider: WorkSignalProvider {
         )
     }
 
-    private func commentEvent(for issue: JiraIssue, comment: JiraComment, providerID: ProviderID) -> WorkEvent {
+    private func commentEvent(for issue: JiraIssue, comment: JiraComment, providerID: ProviderID, baseURL: URL) -> WorkEvent {
         let updated = ProviderDateParser.parse(comment.updated ?? comment.created)
         let item = WorkItem(
             id: "jira-\(issue.id)",
             source: .jiraIssue,
             key: issue.key,
-            title: issue.fields.summary.shortenedForMenu(),
+            title: issue.fields.summary,
             status: issue.fields.status.name,
             activityKind: .jiraCommentOrUpdate,
             activitySummary: "\(comment.author?.displayName ?? "Someone") added a comment",
             actor: comment.author?.displayName,
             updatedAt: updated,
-            url: issue.selfURL?.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("browse")
-                .appendingPathComponent(issue.key) ?? URL(string: "https://atlassian.com")!,
+            url: issue.webURL(baseURL: baseURL) ?? URL(string: "https://atlassian.com")!,
             unreadCount: 1,
             urgency: .normal
         )
@@ -161,6 +157,17 @@ private struct JiraIssue: Decodable {
         case key
         case selfURL = "self"
         case fields
+    }
+
+    func webURL(baseURL: URL?) -> URL? {
+        if let baseURL {
+            return baseURL.appendingPathComponent("browse").appendingPathComponent(key)
+        }
+        if let selfURL, let host = selfURL.host {
+            let scheme = selfURL.scheme ?? "https"
+            return URL(string: "\(scheme)://\(host)/browse/\(key)")
+        }
+        return nil
     }
 }
 

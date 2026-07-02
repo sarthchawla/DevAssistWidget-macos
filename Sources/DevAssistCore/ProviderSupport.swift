@@ -35,7 +35,10 @@ enum ProviderDateParser {
         let plain = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         plain.formatOptions = [.withInternetDateTime]
-        return fractional.date(from: value) ?? plain.date(from: value) ?? Date()
+        let jira = DateFormatter()
+        jira.locale = Locale(identifier: "en_US_POSIX")
+        jira.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
+        return fractional.date(from: value) ?? plain.date(from: value) ?? jira.date(from: value) ?? Date()
     }
 }
 

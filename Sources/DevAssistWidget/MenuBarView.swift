@@ -16,7 +16,7 @@ struct MenuBarView: View {
             Divider()
             utilityActions
         }
-        .frame(width: 460, height: 680)
+        .frame(width: 560, height: 720)
         .task {
             model.startPollingIfConfigured()
         }
@@ -39,7 +39,8 @@ struct MenuBarView: View {
                 Text(model.statusMessage)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .layoutPriority(1)
             }
 
             Spacer()
@@ -94,7 +95,7 @@ struct MenuBarView: View {
                     model.selectedFilter = filter
                 } label: {
                     HStack(spacing: 6) {
-                        Text(filter.rawValue)
+                        Text(filter.menuTitle)
                             .lineLimit(1)
                         let count = model.count(for: filter)
                         if count > 0 {
@@ -242,17 +243,34 @@ private struct WorkItemRow: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            SourceBadge(source: item.source, size: 36)
+        HStack(alignment: .top, spacing: 12) {
+            SourceBadge(source: item.source, size: 34)
+                .padding(.top, 2)
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 8) {
                     Text(item.key)
                         .font(.callout.weight(.semibold))
-                    Text(item.title)
-                        .font(.callout.weight(.medium))
-                        .lineLimit(1)
+
+                    StatusChip(text: item.status, urgency: item.urgency)
+
+                    Spacer(minLength: 8)
+
+                    Text(item.updatedAt.relativeMenuString)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 62, alignment: .trailing)
+
+                    Circle()
+                        .fill(item.unreadCount > 0 ? .blue : .clear)
+                        .frame(width: 8, height: 8)
                 }
+
+                Text(item.title)
+                    .font(.callout.weight(.medium))
+                    .lineLimit(2)
+                    .layoutPriority(1)
+                    .help(item.title)
 
                 HStack(spacing: 5) {
                     Text(item.activitySummary)
@@ -263,28 +281,16 @@ private struct WorkItemRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
             }
-
-            Spacer(minLength: 8)
-
-            StatusChip(text: item.status, urgency: item.urgency)
-
-            Text(item.updatedAt.relativeMenuString)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 62, alignment: .trailing)
-
-            Circle()
-                .fill(item.unreadCount > 0 ? .blue : .clear)
-                .frame(width: 8, height: 8)
         }
         .contentShape(Rectangle())
         .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.vertical, 14)
         .onTapGesture {
             model.open(item)
         }
+        .help("\(item.key): \(item.title)")
         .contextMenu {
             Button("Open") { model.open(item) }
             Button("Copy Link") { model.copyLink(item) }
@@ -334,7 +340,8 @@ private struct StatusChip: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(urgency.tint.opacity(0.22), lineWidth: 1)
             )
-            .frame(maxWidth: 116)
+            .frame(maxWidth: 150)
+            .help(text)
     }
 }
 
