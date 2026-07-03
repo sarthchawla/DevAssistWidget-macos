@@ -2,6 +2,28 @@ import DevAssistCore
 import Foundation
 import Observation
 
+enum BadgeContentMode: String, CaseIterable, Identifiable {
+    case off
+    case gitLab
+    case jira
+    case both
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .off:
+            return "Off"
+        case .gitLab:
+            return "GitLab"
+        case .jira:
+            return "Jira"
+        case .both:
+            return "Both"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class AppSettingsStore {
@@ -29,6 +51,18 @@ final class AppSettingsStore {
         didSet { defaults.set(includePrivateDetails, forKey: Keys.includePrivateDetails) }
     }
 
+    var badgeContentMode: BadgeContentMode {
+        didSet { defaults.set(badgeContentMode.rawValue, forKey: Keys.badgeContentMode) }
+    }
+
+    var showBadgeNumber: Bool {
+        didSet { defaults.set(showBadgeNumber, forKey: Keys.showBadgeNumber) }
+    }
+
+    var showNotificationNumber: Bool {
+        didSet { defaults.set(showNotificationNumber, forKey: Keys.showNotificationNumber) }
+    }
+
     var gitLabTokenConfigured: Bool {
         didSet { defaults.set(gitLabTokenConfigured, forKey: Keys.gitLabTokenConfigured) }
     }
@@ -48,6 +82,9 @@ final class AppSettingsStore {
         self.jiraAuthMode = JiraAuthMode(rawValue: defaults.string(forKey: Keys.jiraAuthMode) ?? "") ?? .emailToken
         self.pollingInterval = storedPollingInterval == 0 ? 120 : storedPollingInterval
         self.includePrivateDetails = defaults.bool(forKey: Keys.includePrivateDetails)
+        self.badgeContentMode = BadgeContentMode(rawValue: defaults.string(forKey: Keys.badgeContentMode) ?? "") ?? .both
+        self.showBadgeNumber = defaults.object(forKey: Keys.showBadgeNumber) == nil ? true : defaults.bool(forKey: Keys.showBadgeNumber)
+        self.showNotificationNumber = defaults.object(forKey: Keys.showNotificationNumber) == nil ? true : defaults.bool(forKey: Keys.showNotificationNumber)
         self.gitLabTokenConfigured = defaults.bool(forKey: Keys.gitLabTokenConfigured)
         self.jiraTokenConfigured = defaults.bool(forKey: Keys.jiraTokenConfigured)
     }
@@ -75,6 +112,9 @@ final class AppSettingsStore {
         static let jiraAuthMode = "jiraAuthMode"
         static let pollingInterval = "pollingInterval"
         static let includePrivateDetails = "includePrivateDetails"
+        static let badgeContentMode = "badgeContentMode"
+        static let showBadgeNumber = "showBadgeNumber"
+        static let showNotificationNumber = "showNotificationNumber"
         static let gitLabTokenConfigured = "gitLabTokenConfigured"
         static let jiraTokenConfigured = "jiraTokenConfigured"
     }

@@ -97,6 +97,18 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Menu Bar Icon") {
+                Picker("Badge content", selection: $model.settings.badgeContentMode) {
+                    ForEach(BadgeContentMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                Toggle("Show number in menu bar", isOn: $model.settings.showBadgeNumber)
+                Text("Badge content can count GitLab only, Jira only, both sources, or stay off.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Inbox") {
                 Toggle("Include configured demo items until first live updates arrive", isOn: .constant(true))
                     .disabled(true)
@@ -113,6 +125,7 @@ struct SettingsView: View {
         Form {
             Section("Notifications") {
                 Toggle("Include item titles in notification bodies", isOn: $model.settings.includePrivateDetails)
+                Toggle("Show number in notification title", isOn: $model.settings.showNotificationNumber)
                 Text("Private summaries are used by default. Tokens, raw comments, and full API payloads are never logged or persisted.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

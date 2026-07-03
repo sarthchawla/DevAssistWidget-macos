@@ -23,6 +23,9 @@ let package = Package(
         .executableTarget(
             name: "DevAssistWidget",
             dependencies: ["DevAssistCore"],
+            resources: [
+                .process("Resources")
+            ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("UserNotifications")

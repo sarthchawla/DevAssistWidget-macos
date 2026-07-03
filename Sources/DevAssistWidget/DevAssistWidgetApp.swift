@@ -15,8 +15,16 @@ struct DevAssistWidgetApp: App {
     @State private var appModel = AppModel.live()
 
     var body: some Scene {
-        MenuBarExtra("DevAssist", systemImage: appModel.menuBarSymbol) {
+        MenuBarExtra {
             MenuBarView(model: appModel)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: appModel.menuBarSymbol)
+                if let badgeText = appModel.menuBarBadgeText {
+                    Text(badgeText)
+                        .font(.caption.weight(.semibold))
+                }
+            }
         }
         .menuBarExtraStyle(.window)
 

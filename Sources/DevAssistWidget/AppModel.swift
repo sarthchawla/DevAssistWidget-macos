@@ -29,10 +29,19 @@ final class AppModel {
         }
     }
 
+    enum SourceScope: String, CaseIterable, Identifiable {
+        case all = "All"
+        case gitLab = "GitLab"
+        case jira = "Jira"
+
+        var id: String { rawValue }
+    }
+
     var settings: AppSettingsStore
 
     var items: [WorkItem]
     var validations: [ProviderID: ProviderValidation] = [:]
+    var selectedSourceScope: SourceScope = .all
     var selectedFilter: InboxFilter = .needsAttention
     var isPaused = false
     var isRefreshing = false
@@ -73,11 +82,43 @@ final class AppModel {
     }
 
     var menuBarSymbol: String {
-        unreadCount > 0 ? "bell.badge" : "curlybraces"
+        "curlybraces"
     }
 
     var unreadCount: Int {
         items.reduce(0) { $0 + max(0, $1.unreadCount) }
+    }
+
+    var totalItemCount: Int {
+        items.filter { !$0.isSnoozed }.count
+    }
+
+    var gitLabItemCount: Int {
+        items.filter { $0.source == .gitLabMR && !$0.isSnoozed }.count
+    }
+
+    var jiraItemCount: Int {
+        items.filter { $0.source == .jiraIssue && !$0.isSnoozed }.count
+    }
+
+    var badgeCount: Int {
+        switch settings.badgeContentMode {
+        case .off:
+            return 0
+        case .gitLab:
+            return gitLabItemCount
+        case .jira:
+            return jiraItemCount
+        case .both:
+            return totalItemCount
+        }
+    }
+
+    var menuBarBadgeText: String? {
+        guard settings.badgeContentMode != .off, settings.showBadgeNumber, badgeCount > 0 else {
+            return nil
+        }
+        return badgeCount > 99 ? "99+" : String(badgeCount)
     }
 
     var gitLabValidation: ProviderValidation {
@@ -99,7 +140,7 @@ final class AppModel {
     }
 
     var filteredItems: [WorkItem] {
-        let base = items.sorted { $0.updatedAt > $1.updatedAt }
+        let base = sourceScopedItems.sorted { $0.updatedAt > $1.updatedAt }
         switch selectedFilter {
         case .needsAttention:
             return base.filter { !$0.isSnoozed && ($0.unreadCount > 0 || $0.urgency == .high) }
@@ -112,16 +153,59 @@ final class AppModel {
         }
     }
 
+    var sourceScopedItems: [WorkItem] {
+        switch selectedSourceScope {
+        case .all:
+            return items
+        case .gitLab:
+            return items.filter { $0.source == .gitLabMR }
+        case .jira:
+            return items.filter { $0.source == .jiraIssue }
+        }
+    }
+
     func count(for filter: InboxFilter) -> Int {
+        let scopedItems = sourceScopedItems
         switch filter {
         case .needsAttention:
-            return items.filter { !$0.isSnoozed && ($0.unreadCount > 0 || $0.urgency == .high) }.count
+            return scopedItems.filter { !$0.isSnoozed && ($0.unreadCount > 0 || $0.urgency == .high) }.count
         case .mergeRequests:
-            return items.filter { $0.source == .gitLabMR && !$0.isSnoozed }.count
+            return scopedItems.filter { $0.source == .gitLabMR && !$0.isSnoozed }.count
         case .jira:
-            return items.filter { $0.source == .jiraIssue && !$0.isSnoozed }.count
+            return scopedItems.filter { $0.source == .jiraIssue && !$0.isSnoozed }.count
         case .snoozed:
-            return items.filter(\.isSnoozed).count
+            return scopedItems.filter(\.isSnoozed).count
+        }
+    }
+
+    func count(for scope: SourceScope) -> Int {
+        switch scope {
+        case .all:
+            return totalItemCount
+        case .gitLab:
+            return gitLabItemCount
+        case .jira:
+            return jiraItemCount
+        }
+    }
+
+    func selectSourceScope(_ scope: SourceScope) {
+        selectedSourceScope = scope
+        if scope == .gitLab, selectedFilter == .jira {
+            selectedFilter = .mergeRequests
+        }
+        if scope == .jira, selectedFilter == .mergeRequests {
+            selectedFilter = .jira
+        }
+    }
+
+    func selectFilter(_ filter: InboxFilter) {
+        selectedFilter = filter
+        if filter == .mergeRequests, selectedSourceScope == .jira {
+            selectedSourceScope = .gitLab
+        }
+        if filter == .jira, selectedSourceScope == .gitLab {
+            selectedSourceScope = .jira
         }
     }
 

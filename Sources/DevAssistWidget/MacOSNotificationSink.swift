@@ -12,10 +12,17 @@ public struct MacOSNotificationSink: NotificationSink {
         let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
         guard granted else { return }
 
+        let showNumber = UserDefaults.standard.object(forKey: AppSettingsStore.Keys.showNotificationNumber) == nil
+            ? true
+            : UserDefaults.standard.bool(forKey: AppSettingsStore.Keys.showNotificationNumber)
+
         let content = UNMutableNotificationContent()
-        content.title = event.item.source.notificationTitle
+        content.title = showNumber ? "1 \(event.item.source.notificationTitle)" : event.item.source.notificationTitle
         content.body = body(for: event, template: template)
         content.sound = .default
+        if showNumber {
+            content.badge = 1
+        }
         content.userInfo = [
             "itemID": event.item.id,
             "url": event.item.url.absoluteString

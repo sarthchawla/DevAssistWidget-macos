@@ -1,120 +1,99 @@
+import AppKit
 import DevAssistCore
 import SwiftUI
 
 struct MenuBarView: View {
     @Bindable var model: AppModel
-    @Environment(\.openURL) private var openURL
+    @State private var isShowingBadgeOptions = false
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
-            connectionHealth
+            toolbar
             Divider()
             filters
             inboxList
             Divider()
-            utilityActions
+            footerStatus
         }
-        .frame(width: 560, height: 720)
+        .frame(width: 620, height: 720)
+        .background(Color(nsColor: .windowBackgroundColor))
         .task {
             model.startPollingIfConfigured()
         }
     }
 
-    private var header: some View {
+    private var toolbar: some View {
         HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.blue.gradient)
-                    .frame(width: 44, height: 44)
-                Image(systemName: "curlybraces")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            AppGlyph(badgeText: model.menuBarBadgeText)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text("DevAssist")
-                    .font(.title2.weight(.semibold))
-                Text(model.statusMessage)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .layoutPriority(1)
-            }
-
-            Spacer()
-
-            VStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("\(model.unreadCount)")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(model.unreadCount > 0 ? .blue : .secondary))
+                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
                 Text("Unread")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .frame(width: 58, alignment: .leading)
 
-            Button {
-                Task { await model.refreshNow() }
-            } label: {
-                Image(systemName: model.isRefreshing ? "arrow.clockwise.circle.fill" : "arrow.clockwise")
-                    .frame(width: 24, height: 24)
+            SourceTabBar(model: model)
+
+            HStack(spacing: 8) {
+                Button {
+                    Task { await model.refreshNow() }
+                } label: {
+                    Image(systemName: model.isRefreshing ? "arrow.clockwise.circle.fill" : "arrow.clockwise")
+                }
+                .buttonStyle(ToolbarIconButtonStyle())
+                .help("Refresh now")
+                .disabled(model.isRefreshing)
+
+                Button {
+                    model.togglePaused()
+                } label: {
+                    Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
+                }
+                .buttonStyle(ToolbarIconButtonStyle())
+                .help(model.isPaused ? "Resume monitoring" : "Pause monitoring")
+
+                Button {
+                    isShowingBadgeOptions.toggle()
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(ToolbarIconButtonStyle(isProminent: true))
+                .help("Badge and notification settings")
+                .popover(isPresented: $isShowingBadgeOptions, arrowEdge: .top) {
+                    BadgeOptionsPopover(model: model)
+                }
             }
-            .buttonStyle(.borderless)
-            .help("Refresh now")
-            .disabled(model.isRefreshing)
-
-            Button {
-                model.togglePaused()
-            } label: {
-                Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .help(model.isPaused ? "Resume monitoring" : "Pause monitoring")
         }
-        .padding(16)
-    }
-
-    private var connectionHealth: some View {
-        HStack(spacing: 0) {
-            ProviderHealthView(kind: .gitLab, validation: model.gitLabValidation)
-            Divider()
-            ProviderHealthView(kind: .jira, validation: model.jiraValidation)
-        }
-        .frame(height: 64)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
 
     private var filters: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 9) {
             ForEach(AppModel.InboxFilter.allCases) { filter in
                 Button {
-                    model.selectedFilter = filter
+                    model.selectFilter(filter)
                 } label: {
                     HStack(spacing: 6) {
                         Text(filter.menuTitle)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         let count = model.count(for: filter)
                         if count > 0 {
-                            Text("\(count)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.selectedFilter == filter ? .white : .secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(
-                                    Capsule().fill(model.selectedFilter == filter ? .blue : Color.secondary.opacity(0.16))
-                                )
+                            CountBubble(count: count, isSelected: model.selectedFilter == filter)
                         }
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(FilterButtonStyle(isSelected: model.selectedFilter == filter))
+                .help(filter.rawValue)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .background(.regularMaterial)
     }
@@ -125,13 +104,13 @@ struct MenuBarView: View {
                 if model.filteredItems.isEmpty {
                     emptyState
                 } else {
-                    ForEach(model.filteredItems.prefix(12)) { item in
+                    ForEach(model.filteredItems.prefix(14)) { item in
                         WorkItemRow(item: item, model: model)
-                        Divider().padding(.leading, 66)
+                        Divider().padding(.leading, 92)
                     }
-                    if model.filteredItems.count > 12 {
-                        Text("Showing 12 of \(model.filteredItems.count)")
-                            .font(.callout)
+                    if model.filteredItems.count > 14 {
+                        Text("Showing 14 of \(model.filteredItems.count)")
+                            .font(.callout.weight(.medium))
                             .foregroundStyle(.blue)
                             .padding(.vertical, 14)
                     }
@@ -148,93 +127,276 @@ struct MenuBarView: View {
                 .foregroundStyle(.green)
             Text(model.selectedFilter == .snoozed ? "No snoozed items" : "Nothing needs attention")
                 .font(.headline)
-            Text("Refresh or adjust your account settings if you expected updates.")
+            Text("Refresh or adjust account settings if you expected updates.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 300)
+                .frame(maxWidth: 320)
         }
-        .frame(maxWidth: .infinity, minHeight: 260)
+        .frame(maxWidth: .infinity, minHeight: 300)
         .padding()
     }
 
-    private var utilityActions: some View {
-        VStack(spacing: 0) {
-            SettingsLink {
-                Label("Settings...", systemImage: "gearshape")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(UtilityButtonStyle())
+    private var footerStatus: some View {
+        let status = connectionSummary
+        return HStack(spacing: 10) {
+            Circle()
+                .fill(status.color)
+                .frame(width: 8, height: 8)
+            Text(status.label)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
 
-            Button {
-                Task { await model.validateNow() }
-            } label: {
-                Label("Validate Tokens...", systemImage: "key")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(UtilityButtonStyle())
+            BrandIcon(source: .gitLabMR, size: 22)
+            BrandIcon(source: .jiraIssue, size: 22)
 
-            Divider()
+            Spacer()
+
+            Text(lastRefreshText)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .help(model.statusMessage)
+
+            Spacer()
 
             Button {
                 model.markAllSeen()
             } label: {
-                Label("Mark All Seen", systemImage: "checkmark.circle")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Label("Mark all seen", systemImage: "eye")
+                    .labelStyle(.titleAndIcon)
             }
-            .buttonStyle(UtilityButtonStyle())
-
-            sourceLink(title: "Open GitLab", kind: .gitLab)
-            sourceLink(title: "Open Jira", kind: .jira)
+            .buttonStyle(.borderless)
+            .font(.callout)
+            .help("Mark all items as seen")
         }
-        .padding(.vertical, 8)
+        .padding(.horizontal, 18)
+        .frame(height: 52)
+        .background(.regularMaterial)
     }
 
-    private func sourceLink(title: String, kind: ProviderKind) -> some View {
-        Button {
-            let url = kind == .gitLab ? model.settings.gitLabURL : model.settings.jiraURL
-            if let url {
-                openURL(url)
-            }
-        } label: {
-            HStack {
-                SourceBadge(source: kind == .gitLab ? .gitLabMR : .jiraIssue, size: 22)
-                Text(title)
-                Spacer()
-                Image(systemName: "arrow.up.right.square")
-                    .foregroundStyle(.secondary)
-            }
+    private var connectionSummary: (label: String, color: Color) {
+        let states = [model.gitLabValidation.state, model.jiraValidation.state]
+        if states.allSatisfy({ $0 == .connected }) {
+            return ("Connected", .green)
         }
-        .buttonStyle(UtilityButtonStyle())
-        .disabled((kind == .gitLab ? model.settings.gitLabURL : model.settings.jiraURL) == nil)
+        if states.contains(.validating) {
+            return ("Validating", .orange)
+        }
+        if states.contains(.failed) || states.contains(.degraded) {
+            return ("Needs check", .orange)
+        }
+        return ("Configure", .secondary)
+    }
+
+    private var lastRefreshText: String {
+        if let lastRefresh = model.lastRefresh {
+            return "Last synced \(lastRefresh.formatted(date: .omitted, time: .shortened))"
+        }
+        return model.statusMessage
     }
 }
 
-private struct ProviderHealthView: View {
-    let kind: ProviderKind
-    let validation: ProviderValidation
+private struct AppGlyph: View {
+    let badgeText: String?
 
     var body: some View {
-        HStack(spacing: 10) {
-            SourceBadge(source: kind == .gitLab ? .gitLabMR : .jiraIssue, size: 32)
+        ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(.blue.gradient)
+                .frame(width: 42, height: 42)
+                .overlay {
+                    Image(systemName: "curlybraces")
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(kind.displayName)
-                    .font(.headline)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(validation.state.indicatorColor)
-                        .frame(width: 8, height: 8)
-                    Text(validation.state.label)
-                        .font(.callout)
-                        .foregroundStyle(validation.state.indicatorColor)
-                        .lineLimit(1)
+            if let badgeText {
+                Text(badgeText)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(Capsule().fill(.blue))
+                    .overlay(Capsule().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
+                    .offset(x: 8, y: -8)
+            }
+        }
+        .frame(width: 50, height: 46)
+        .accessibilityLabel("DevAssist")
+    }
+}
+
+private struct SourceTabBar: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 2) {
+            sourceTab(.all)
+            Divider()
+                .frame(height: 28)
+            sourceTab(.gitLab)
+            sourceTab(.jira)
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.86))
+        )
+        .overlay(
+            Capsule()
+                .stroke(Color.secondary.opacity(0.18), lineWidth: 1)
+        )
+    }
+
+    private func sourceTab(_ scope: AppModel.SourceScope) -> some View {
+        Button {
+            model.selectSourceScope(scope)
+        } label: {
+            SourceTabLabel(
+                scope: scope,
+                count: model.count(for: scope),
+                validation: validation(for: scope),
+                isSelected: model.selectedSourceScope == scope
+            )
+        }
+        .buttonStyle(SourceTabButtonStyle(isSelected: model.selectedSourceScope == scope))
+        .help(scope.rawValue)
+    }
+
+    private func validation(for scope: AppModel.SourceScope) -> ProviderValidation? {
+        switch scope {
+        case .all:
+            return nil
+        case .gitLab:
+            return model.gitLabValidation
+        case .jira:
+            return model.jiraValidation
+        }
+    }
+}
+
+private struct SourceTabLabel: View {
+    let scope: AppModel.SourceScope
+    let count: Int
+    let validation: ProviderValidation?
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let source {
+                BrandIcon(source: source, size: 24)
+            }
+            if let validation {
+                Circle()
+                    .fill(validation.state.indicatorColor)
+                    .frame(width: 7, height: 7)
+                    .help(validation.message)
+            }
+            Text(scope.rawValue)
+                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+            CountBubble(count: count, isSelected: isSelected)
+        }
+        .padding(.horizontal, scope == .all ? 13 : 10)
+        .padding(.vertical, 8)
+    }
+
+    private var source: WorkItemSource? {
+        switch scope {
+        case .all:
+            return nil
+        case .gitLab:
+            return .gitLabMR
+        case .jira:
+            return .jiraIssue
+        }
+    }
+}
+
+private struct BadgeOptionsPopover: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("BADGE CONTENT")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(BadgeContentMode.allCases) { mode in
+                    badgeModeButton(mode)
                 }
             }
 
-            Spacer()
+            Divider()
+
+            Toggle("Show number", isOn: $model.settings.showBadgeNumber)
+                .toggleStyle(.switch)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("NOTIFICATIONS")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Toggle("Numbered", isOn: $model.settings.showNotificationNumber)
+                    .toggleStyle(.switch)
+            }
+
+            Divider()
+
+            SettingsLink {
+                Label("Full settings", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.borderless)
         }
-        .padding(.horizontal, 16)
+        .padding(18)
+        .frame(width: 278)
+    }
+
+    private func badgeModeButton(_ mode: BadgeContentMode) -> some View {
+        Button {
+            model.settings.badgeContentMode = mode
+        } label: {
+            HStack(spacing: 10) {
+                BadgeModeIcon(mode: mode)
+                    .frame(width: 34, alignment: .leading)
+                Text(mode.label)
+                Spacer()
+                if model.settings.badgeContentMode == mode {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.blue)
+                }
+            }
+            .font(.callout)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct BadgeModeIcon: View {
+    let mode: BadgeContentMode
+
+    var body: some View {
+        switch mode {
+        case .off:
+            Image(systemName: "circle")
+                .font(.system(size: 18))
+                .foregroundStyle(.secondary)
+        case .gitLab:
+            BrandIcon(source: .gitLabMR, size: 24)
+        case .jira:
+            BrandIcon(source: .jiraIssue, size: 24)
+        case .both:
+            HStack(spacing: -4) {
+                BrandIcon(source: .gitLabMR, size: 24)
+                BrandIcon(source: .jiraIssue, size: 24)
+            }
+        }
     }
 }
 
@@ -243,14 +405,16 @@ private struct WorkItemRow: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            SourceBadge(source: item.source, size: 34)
-                .padding(.top, 2)
+        HStack(alignment: .top, spacing: 16) {
+            BrandIcon(source: item.source, size: 42)
+                .padding(.top, 5)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(item.key)
-                        .font(.callout.weight(.semibold))
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
 
                     StatusChip(text: item.status, urgency: item.urgency)
 
@@ -259,34 +423,36 @@ private struct WorkItemRow: View {
                     Text(item.updatedAt.relativeMenuString)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .frame(width: 62, alignment: .trailing)
+                        .monospacedDigit()
+                        .frame(width: 56, alignment: .trailing)
 
                     Circle()
-                        .fill(item.unreadCount > 0 ? .blue : .clear)
+                        .fill(item.unreadCount > 0 ? .blue : Color.secondary.opacity(0.28))
                         .frame(width: 8, height: 8)
                 }
 
                 Text(item.title)
-                    .font(.callout.weight(.medium))
+                    .font(.system(size: 14, weight: .semibold))
                     .lineLimit(2)
-                    .layoutPriority(1)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help(item.title)
 
                 HStack(spacing: 5) {
                     Text(item.activitySummary)
                     if let actor = item.actor, !actor.isEmpty {
-                        Text("•")
+                        Text("|")
                         Text(actor)
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .lineLimit(1)
+                .help(item.activitySummary)
             }
         }
         .contentShape(Rectangle())
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 13)
         .onTapGesture {
             model.open(item)
         }
@@ -301,6 +467,48 @@ private struct WorkItemRow: View {
                 Button("Snooze") { model.snooze(item) }
             }
         }
+    }
+}
+
+private struct BrandIcon: View {
+    let source: WorkItemSource
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let image = BrandAsset.image(for: source) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            } else {
+                SourceBadge(source: source, size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(source.accessibilityLabel)
+    }
+}
+
+private enum BrandAsset {
+    static func image(for source: WorkItemSource) -> NSImage? {
+        switch source {
+        case .gitLabMR:
+            return image(named: "gitlab-icon", extension: "png")
+        case .jiraIssue:
+            return image(named: "jira-icon", extension: "svg")
+        }
+    }
+
+    private static func image(named name: String, extension fileExtension: String) -> NSImage? {
+        guard let url = Bundle.module.url(
+            forResource: name,
+            withExtension: fileExtension,
+            subdirectory: "BrandAssets"
+        ) else {
+            return nil
+        }
+        return NSImage(contentsOf: url)
     }
 }
 
@@ -330,8 +538,9 @@ private struct StatusChip: View {
             .font(.caption.weight(.medium))
             .foregroundStyle(urgency.tint)
             .lineLimit(1)
+            .minimumScaleFactor(0.78)
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(urgency.tint.opacity(0.12))
@@ -340,8 +549,40 @@ private struct StatusChip: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(urgency.tint.opacity(0.22), lineWidth: 1)
             )
-            .frame(maxWidth: 150)
+            .frame(maxWidth: 130)
             .help(text)
+    }
+}
+
+private struct CountBubble: View {
+    let count: Int
+    let isSelected: Bool
+
+    var body: some View {
+        Text("\(count)")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isSelected ? .white : .secondary)
+            .monospacedDigit()
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                Capsule().fill(isSelected ? .blue : Color.secondary.opacity(0.16))
+            )
+            .accessibilityLabel("\(count) items")
+    }
+}
+
+private struct SourceTabButtonStyle: ButtonStyle {
+    let isSelected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isSelected ? .primary : .secondary)
+            .background(
+                Capsule()
+                    .fill(isSelected ? Color(nsColor: .controlAccentColor).opacity(0.16) : Color.clear)
+            )
+            .opacity(configuration.isPressed ? 0.72 : 1)
     }
 }
 
@@ -352,28 +593,34 @@ private struct FilterButtonStyle: ButtonStyle {
         configuration.label
             .font(.callout.weight(isSelected ? .semibold : .regular))
             .foregroundStyle(isSelected ? .blue : .primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(isSelected ? Color(nsColor: .controlBackgroundColor) : Color.secondary.opacity(0.08))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? Color.secondary.opacity(0.18) : .clear, lineWidth: 1)
+                    .stroke(isSelected ? Color.blue.opacity(0.35) : Color.secondary.opacity(0.08), lineWidth: 1)
             )
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
-private struct UtilityButtonStyle: ButtonStyle {
+private struct ToolbarIconButtonStyle: ButtonStyle {
+    var isProminent = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.callout)
+            .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(.primary)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .background(configuration.isPressed ? Color.secondary.opacity(0.12) : Color.clear)
+            .frame(width: 32, height: 32)
+            .background(
+                Circle()
+                    .fill(isProminent ? Color.secondary.opacity(0.14) : Color.clear)
+            )
+            .contentShape(Circle())
+            .opacity(configuration.isPressed ? 0.68 : 1)
     }
 }
 
@@ -407,21 +654,6 @@ private extension WorkItemSource {
 }
 
 private extension ConnectionState {
-    var label: String {
-        switch self {
-        case .notConfigured:
-            return "Not configured"
-        case .validating:
-            return "Validating"
-        case .connected:
-            return "Connected"
-        case .degraded:
-            return "Needs check"
-        case .failed:
-            return "Failed"
-        }
-    }
-
     var indicatorColor: Color {
         switch self {
         case .connected:
